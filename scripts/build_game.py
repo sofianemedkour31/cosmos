@@ -17,10 +17,9 @@ def build():
     cloud = (ROOT / 'src/cloud.js').read_text(encoding='utf-8')
     config = json.loads((ROOT / 'content/cloud-config.json').read_text(encoding='utf-8'))
     cloud = cloud.replace('{{CLOUD_CONFIG}}', json.dumps(config, ensure_ascii=False))
-    vendor = (ROOT / 'src/vendor/supabase.min.js').read_text(encoding='utf-8')
     data = json.loads((ROOT / 'content/game-data.json').read_text(encoding='utf-8'))
     payload = json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c')
-    source = template.replace('{{GAME_DATA}}', payload).replace('{{JOURNEY_CODE}}', journey).replace('{{CLOUD_CODE}}', cloud).replace('{{SUPABASE_VENDOR}}', vendor).encode('utf-8')
+    source = template.replace('{{GAME_DATA}}', payload).replace('{{JOURNEY_CODE}}', journey).replace('{{CLOUD_CODE}}', cloud).encode('utf-8')
     assert b'{{GAME_DATA}}' not in source and b'{{JOURNEY_CODE}}' not in source
     SOURCE.write_bytes(source)
     for alias in ALIASES:

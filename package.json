@@ -3,12 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build:vendor": "esbuild src/supabase-client.js --bundle --minify --format=iife --global-name=CosmosSupabase --outfile=src/vendor/supabase.min.js --target=es2020",
     "build": "node scripts/build_vercel.cjs",
     "test": "node --test tests/game.test.cjs tests/cloud.test.cjs"
-  },
-  "dependencies": {
-    "@supabase/supabase-js": "2.117.1"
   },
   "devDependencies": {
     "esbuild": "0.28.2",
