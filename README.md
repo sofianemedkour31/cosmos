@@ -56,6 +56,8 @@ Les captures de vérification sont enregistrées dans `output/verification-jeu`.
 
 Le dépôt du projet est https://github.com/sofianemedkour31/cosmos. La branche `main` sert à la production Vercel ; les autres branches peuvent fournir des aperçus.
 
+Jeu en ligne : https://cosmos-nine-khaki.vercel.app/ — Projet Vercel : https://vercel.com/sofianemedkour31-6816s-projects/cosmos.
+
 `vercel.json` sélectionne un site statique. La commande `node scripts/build_vercel.cjs` copie le jeu autonome dans `public/index.html`, seul fichier servi en ligne. Aucune installation de dépendances ni variable d'environnement n'est nécessaire. Après avoir modifié les sources, régénérer `index.html` avec `python scripts/build_game.py`, puis envoyer le commit sur GitHub.
 
 Les guides de référence, fichiers temporaires, sauvegardes de test et archives locales sont exclus de Git. Les banques sources restent versionnées. Les sauvegardes des élèves restent dans leur navigateur ; pour passer du fichier local au site, exporter puis importer la progression depuis l'espace enseignant.
