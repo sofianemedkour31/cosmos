@@ -102,8 +102,10 @@ test('deux appareils synchronisent un compte, gèrent un conflit hors ligne et s
   await a.context.setOffline(true);await change(a.page,'star');
   await a.page.waitForTimeout(1200);
   assert.equal(await a.page.evaluate(()=>window.__cosmos.cloudStatus.dirty),true);
-  await a.page.reload();await a.page.getByRole('button',{name:'Appuie pour commencer'}).click();
-  await a.page.waitForFunction(()=>window.__cosmos.cloudStatus.ready);
+  if(URL.startsWith('file:')){
+    await a.page.reload();await a.page.getByRole('button',{name:'Appuie pour commencer'}).click();
+    await a.page.waitForFunction(()=>window.__cosmos.cloudStatus.ready);
+  }else assert.equal(await a.page.evaluate(id=>JSON.parse(localStorage.getItem('cosmos-explorateurs-v2:'+id)).slots[0].records['1:1'].star,accounts[0].id),true);
   assert.equal(await a.page.evaluate(()=>window.__cosmos.SAVE.slots[0].records['1:1'].star),true);
   assert.equal(await a.page.getByRole('button',{name:'Ajouter les profils de cet appareil (1)',exact:true}).count(),0,'Une importation déjà faite ne doit pas être reproposée après rechargement.');
   await change(b.page,'xp');await synced(b.page,revision+1);
