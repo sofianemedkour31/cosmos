@@ -28,7 +28,11 @@ async function pageWith(slots = [profile()], options = {}) {
   }, { slots, store: STORE });
   const page = await context.newPage();
   page.on('pageerror', e => errors.push(e.message));
-  page.on('request', request => assert.ok(!/^https?:/.test(request.url()), 'Le jeu doit être autonome.'));
+  page.on('request', request => {
+    const url=request.url();
+    if (/^https?:/.test(url) && url!=='https://kcodekktvgreyprpxjhj.supabase.co/functions/v1/cosmos-student-sync')
+      errors.push('Ressource externe inattendue : '+url);
+  });
   await page.goto(URL);
   return { page, context };
 }
