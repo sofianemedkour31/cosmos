@@ -49,12 +49,14 @@ test('l’élève crée uniquement son profil, sans e-mail ni mot de passe',{tim
  await context.close();
 });
 test('les élèves remontent dans le dashboard privé et les actions enseignant reviennent sur l’appareil',{skip:!live,timeout:150000},async()=>{
+ const nonce=[...crypto.randomBytes(5)].map(x=>String.fromCharCode(97+x%26)).join('');
+ const nameA='Essai'+nonce+'a',nameB='Essai'+nonce+'b';
  const a=await open(testKeys[0]),b=await open(testKeys[1]),t=await open(crypto.randomBytes(32).toString('hex'));
  try{
-  await create(a.page,'TestAda');await synced(a.page);
-  await create(b.page,'TestNoe');await synced(b.page);
+  await create(a.page,nameA);await synced(a.page);
+  await create(b.page,nameB);await synced(b.page);
   await b.page.evaluate(()=>window.__cosmos.cloudSync());
-  assert.deepEqual(await b.page.evaluate(()=>window.__cosmos.SAVE.slots.map(s=>s.name)),['Testnoe']);
+  assert.deepEqual(await b.page.evaluate(()=>window.__cosmos.SAVE.slots.map(s=>s.name)),[nameB]);
   await a.page.evaluate(()=>{const c=window.__cosmos,s=c.SAVE.slots[0];s.records['1:1']={B:{},C:{},encoded:true,attempts:{Bsyllables:c.today()},star:false};c.persist();});
   await synced(a.page,2);
   const denied=await b.page.evaluate(async({key})=>{
@@ -69,14 +71,14 @@ test('les élèves remontent dans le dashboard privé et les actions enseignant 
   await t.page.getByText('Code enseignant incorrect.',{exact:true}).waitFor();
   await t.page.getByLabel('Code enseignant',{exact:true}).fill(adminCode);
   await t.page.getByRole('button',{name:'Ouvrir le dashboard',exact:true}).click();
-  await t.page.getByRole('row').filter({hasText:'Testada'}).waitFor();
-  await t.page.getByRole('row').filter({hasText:'Testnoe'}).waitFor();
+  await t.page.getByRole('row').filter({hasText:nameA}).waitFor();
+  await t.page.getByRole('row').filter({hasText:nameB}).waitFor();
   assert.equal(await t.page.locator('#modal').isVisible(),false);
-  await t.page.getByRole('row').filter({hasText:'Testada'}).getByRole('button',{name:'Lever les verrous du jour'}).click();
+  await t.page.getByRole('row').filter({hasText:nameA}).getByRole('button',{name:'Lever les verrous du jour'}).click();
   await t.page.getByText('Verrous du jour levés.',{exact:true}).waitFor();
   await a.page.evaluate(()=>window.__cosmos.cloudSync());
   assert.deepEqual(await a.page.evaluate(()=>window.__cosmos.SAVE.slots[0].records['1:1'].attempts),{});
-  await t.page.getByRole('row').filter({hasText:'Testada'}).getByRole('button',{name:'Rejouer le tutoriel'}).click();
+  await t.page.getByRole('row').filter({hasText:nameA}).getByRole('button',{name:'Rejouer le tutoriel'}).click();
   await t.page.getByText('Le tutoriel sera rejoué.',{exact:true}).waitFor();
   await a.page.evaluate(()=>window.__cosmos.cloudSync());
   assert.equal(await a.page.evaluate(()=>window.__cosmos.SAVE.slots[0].meta.tuto),'map');
@@ -85,12 +87,12 @@ test('les élèves remontent dans le dashboard privé et les actions enseignant 
   await a.context.setOffline(true);
   await a.page.evaluate(()=>{window.__cosmos.SAVE.slots[0].meta.earned+=25;window.__cosmos.persist();});
   await t.page.getByRole('button',{name:'Actualiser les élèves',exact:true}).click();
-  await t.page.getByRole('row').filter({hasText:'Testada'}).getByRole('button',{name:'Supprimer'}).click();
-  await t.page.getByRole('row').filter({hasText:'Testada'}).getByRole('button',{name:'Confirmer ?',exact:true}).click();
+  await t.page.getByRole('row').filter({hasText:nameA}).getByRole('button',{name:'Supprimer'}).click();
+  await t.page.getByRole('row').filter({hasText:nameA}).getByRole('button',{name:'Confirmer ?',exact:true}).click();
   await t.page.getByText('Profil retiré.',{exact:true}).waitFor();
   await a.context.setOffline(false);await a.page.evaluate(()=>window.__cosmos.cloudSync().catch(()=>{}));
   await a.page.waitForFunction(()=>window.__cosmos.SAVE.slots.length===0,null,{timeout:20000});
   await t.page.getByRole('button',{name:'Verrouiller le dashboard',exact:true}).click();
-  assert.equal(await t.page.getByRole('row').filter({hasText:'Testnoe'}).count(),0);
+  assert.equal(await t.page.getByRole('row').filter({hasText:nameB}).count(),0);
  }finally{await Promise.all([a.context.close(),b.context.close(),t.context.close()]);}
 });
