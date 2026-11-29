@@ -1,0 +1,27 @@
+# Configuration locale et données privées
+.vercel/
+.env
+.env.*
+!.env.example
+.agents/
+.codex/
+.aws/
+
+# Fichiers temporaires, caches et dépendances
+tmp/
+__pycache__/
+*.py[cod]
+*.log
+node_modules/
+.DS_Store
+Thumbs.db
+
+# Références pédagogiques locales
+guide_pedagogique/
+
+# Livrables reproductibles ; conserver les sources des banques utilisées par le jeu
+public/
+output/*
+!output/supports_lecture/
+output/supports_lecture/*
+!output/supports_lecture/sources/

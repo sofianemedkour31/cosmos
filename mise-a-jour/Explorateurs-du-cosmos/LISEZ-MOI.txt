@@ -1,0 +1,93 @@
+LES EXPLORATEURS DU COSMOS — Les cristaux de la voix
+Version portable 2
+
+1. Décompressez entièrement cette archive sur l'appareil de destination.
+2. Ouvrez index.html dans un navigateur, par exemple Chrome ou Edge.
+3. Appuyez sur « Appuie pour commencer », puis choisissez ou créez un explorateur.
+4. Sur la carte, la flèche jaune indique la prochaine étape conseillée. Choisissez Orphée, puis « Atterrir ».
+
+Le jeu, ses graphismes, ses sons et sa musique sont inclus. La version fonctionne hors ligne.
+La galaxie compte 7 secteurs et 20 planètes (une planète = un lot de graphèmes). Chaque secteur a sa carte,
+son décor et son gardien. Tous les secteurs peuvent être explorés : on y voit les planètes, leurs sons et le
+gardien. Les missions des lots 4, 5 et 6 (secteur 2) sont jouables dans cette version ; celles des autres
+planètes sont annoncées « en préparation ».
+Tous les élèves partent du secteur 1. Un secteur s'ouvre quand le gardien du secteur précédent est vaincu
+(pour le secteur 2 : le troisième boss, l'Amiral du silence). Tant qu'un secteur n'a pas encore ses missions,
+il ne bloque personne : l'élève est conduit au premier secteur jouable (aujourd'hui le secteur 2). Dès que le
+secteur 1 aura ses missions, il deviendra automatiquement le point de départ. Les secteurs encore verrouillés
+restent visibles en « Aperçu ».
+Un casque est conseillé.
+
+PLUSIEURS ÉLÈVES SUR LE MÊME APPAREIL
+Chaque élève a son propre explorateur (avatar + prénom). La progression de chacun est enregistrée dans le navigateur de l'appareil.
+Une progression de la version 1 est reprise automatiquement dans « Explorateur 1 ».
+Pour reprendre une partie sur le même appareil, ouvrez le même fichier au même emplacement dans le même navigateur.
+
+COMBATS DE BOSS (au tour par tour)
+À chaque tour, l'élève choisit « Attaque syllabe » ou « Attaque mot », puis le niveau du sort (1, 2 ou 3).
+Le niveau du sort correspond au palier : il faut lire l'item dans le temps du palier
+(syllabes : 3 s / 2 s / 1,5 s ; mots : 7,5 s / 4 s / 3 s, soit le temps de la grille divisé par le nombre d'items).
+Les mots frappent plus fort que les syllabes, et chaque niveau frappe plus fort que le précédent.
+Réponse juste mais trop lente : 30 % des dégâts. Erreur : aucun dégât et contre-attaque du boss.
+Le boss frappe à chaque tour : l'élève dispose de 9 tours au maximum (moins en cas d'erreurs).
+Chaque boss exige le palier au-dessus de celui qui vient d'être validé :
+- Gardien (après l'étoile 1) : 160 PV, impossible à battre avec le niveau 1 seul, sorts de niveau 2 nécessaires ;
+- Pirate (après l'étoile 2) : 250 PV, sorts de niveau 3 nécessaires ;
+- Amiral (après l'étoile 3) : 290 PV, essentiellement des sorts de niveau 3.
+
+LES DÉFIS D'UNE ÉTOILE
+Pour chaque étoile : « Décollage » (grille B, syllabes puis mots), « Grand saut » (grille C, syllabes puis mots),
+puis « Code de l'étoile » (dictée) qui allume l'étoile. Les défis s'enchaînent dans cet ordre, sans attente entre
+le Décollage et le Grand saut : un élève à l'aise avance à son rythme. Chaque défi raté ne peut être retenté
+que le lendemain (l'enseignant peut lever ce verrou).
+
+PATROUILLE ET GRIMOIRE
+Dans chaque planète, la « Patrouille » est un combat au tour par tour sans risque (bouclier de BIP,
+tours illimités, la bonne réponse est montrée en cas d'erreur). Elle propose les sorts du palier en
+cours et ceux du palier au-dessus (« Essai »).
+Un sort de niveau 2 ou 3 s'apprend en le réussissant 3 fois dans le temps (pas forcément d'affilée ;
+une réponse juste mais trop lente ne compte pas). Le grimoire est visible dans le Carnet.
+Le grimoire est obligatoire pour affronter un boss : Rayon et Météore (niveau 2) pour le Gardien ;
+Foudre et Supernova (niveau 3) en plus pour le Pirate et l'Amiral. Les boss n'acceptent que les sorts appris.
+
+RYTHME DU PALIER DANS LES DÉFIS DÉCOLLAGE ET GRAND SAUT
+Une jauge indique pour chaque item le temps de référence du palier (ex. 2 s par syllabe au palier 2).
+Répondre dans ce temps donne un « PARFAIT » et un éclat bonus. Le critère de validation ne change pas
+(grille entière dans le temps total, une erreur au plus).
+
+ÉLÈVES NON LECTEURS
+Avec la voix de BIP activée, chaque pictogramme du journal de mission (icône avec un petit haut-parleur)
+se touche pour entendre l'étape. Les sorts des combats et la fenêtre de la carte ont un bouton 🔊.
+BIP lit les consignes et les libellés, jamais les syllabes ou les mots à déchiffrer.
+
+PREMIÈRE PARTIE GUIDÉE
+Un nouvel explorateur est guidé par BIP (projecteur et main qui pointe) : carte → planète → entraînement
+→ « Écris le signal » → ouverture des défis. Le tutoriel peut être passé, et rejoué depuis l'espace enseignant.
+
+SUIVI DES CONFUSIONS
+Chaque erreur est analysée par graphème (ex. : choisir « bo » au lieu de « po » = confusion p / b ;
+écrire « o » au lieu de « au » = confusion au / o). L'entraînement et « Écris le signal » reproposent
+en priorité les items qui contiennent les graphèmes confondus. L'espace enseignant affiche, par élève,
+les 3 confusions les plus fréquentes et les items à revoir (nombre d'erreurs / de réussites).
+
+HISTOIRE ET ÉQUIPAGE
+Au premier lancement, un court prologue (3 écrans, lus par BIP, que l'on peut passer) raconte l'histoire :
+le Grand Silence a enfermé les dix amis de l'équipage du vaisseau Écho dans des bulles de silence et les a
+confiés à ses gardiens. Chaque boss vaincu libère un ami (scène de libération), qui rejoint l'équipage :
+l'élève peut ensuite jouer avec son avatar (Carnet > Équipage > « Incarner »).
+Secteur 2 : Nova (le Gardien), Tao (le Pirate), Lila (l'Amiral).
+Autres secteurs : Sami (secteur 1), Inès (3), Kofi (4), Yuna (5), Malo (6), Zoé et Éli (7, le Grand Silence).
+Cinq filles et cinq garçons. Les prisonniers apparaissent dans une bulle à côté de leur gardien sur la carte.
+Le prologue peut être revu depuis Carnet > Équipage.
+
+ESPACE ENSEIGNANT
+Réglages (⚙) > maintenir le bouton « Espace enseignant » pendant 2 secondes.
+On y trouve : le suivi de chaque explorateur (étapes réussies par étoile, boss), le bouton
+« Lever les verrous du jour » (nouvel essai d'un défi déjà tenté aujourd'hui),
+la suppression d'un profil, l'export et l'import de la progression (.json) pour changer d'appareil.
+
+RÉGLAGES
+Musique (sur la carte uniquement, jamais pendant l'écoute), bruitages, voix de BIP (lit les consignes,
+jamais les sons à lire ; utilise une voix française installée sur l'appareil), animations réduites,
+grande taille de texte. Pour chaque explorateur : aide de lecture (couleurs, arcs, sans aide) et clavier complet ou simplifié.
+Si la police Luciole est installée sur l'appareil, elle est utilisée automatiquement pour les textes à lire.

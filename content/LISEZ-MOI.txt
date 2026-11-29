@@ -1,0 +1,46 @@
+LES EXPLORATEURS DU COSMOS - PARCOURS COMPLETS
+
+Décompressez entièrement l'archive puis ouvrez index.html dans Chrome ou Edge.
+Le jeu contient ses graphismes, ses musiques et tous ses enregistrements français.
+Il fonctionne hors ligne. Un casque est conseillé.
+
+20 PLANÈTES, 7 SECTEURS, 60 ÉTOILES
+Un nouvel explorateur commence au lot 1, sur Aube. Les parties existantes
+reprennent dans leur secteur en cours. Les étoiles, équipements et éclats sont conservés.
+Chaque planète propose : entraînements, encodage, patrouille, Décollage (B),
+Grand saut (C), puis Code de l'étoile. Les trois paliers correspondent aux trois étoiles.
+
+TROIS ÉPREUVES PAR GARDIEN
+Gagner une étoile sur une planète ouvre la planète suivante du secteur.
+Quand toutes les planètes ont leur étoile 1, réussir la première épreuve du gardien
+ouvre l'étoile 2. La deuxième épreuve ouvre l'étoile 3. La troisième libère
+le secteur, son prisonnier et l'accès au secteur suivant.
+Dans le relais de BIP, ces trois épreuves restent les trois boss historiques.
+Le dernier gardien retient deux amis. Les dix membres de l'équipage sont à libérer.
+
+GRILLES ET AIDES
+Trois variantes A/B/C, trois paliers, révisions de graphèmes précédents.
+Syllabes : 10/15/20 items en 30 secondes. Mots : 8/16/20 items en une minute.
+A sert aux entraînements ; B puis C servent aux défis. Les séances s'enchaînent
+sans attendre le lendemain. Un défi raté ne peut être retenté que le lendemain,
+sauf intervention de l'enseignant. Le temps d'écoute n'est pas décompté.
+Les dictées du code utilisent la série B de validation des supports.
+
+Au lot 1, les mots sont remplacés par des suites de voyelles lues séparément.
+Les points ne se tapent pas : chaque voyelle a sa case. Au lot 2, les mots réels
+restent courts ; les extraterrestres du palier 3 portent les trois syllabes.
+Les fragments du lot 8 avec tiret se lisent comme des terminaisons en er/ez.
+
+PATROUILLES
+Le bouclier de BIP empêche de perdre des PV. Trois lectures justes dans le temps
+apprennent un sort. Les boss exigent les sorts du palier supérieur.
+Les sorts appris sont conservés pour les secteurs suivants.
+
+PROFILS ET SUIVI ENSEIGNANT
+Réglages > maintenir Espace enseignant pendant deux secondes.
+Suivi des 20 lots, filtre par secteur, confusions, grimoire, export/import JSON,
+relance du tutoriel et levée des verrous du jour.
+Pour garder une sauvegarde locale : même navigateur et même fichier au même chemin.
+Pour changer d'appareil : exporter puis importer la progression.
+La voix de BIP utilise une voix française installée ; les sons des exercices,
+eux, sont tous enregistrés dans le jeu et n'en dépendent pas.
