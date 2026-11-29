@@ -44,3 +44,16 @@ Pour garder une sauvegarde locale : même navigateur et même fichier au même c
 Pour changer d'appareil : exporter puis importer la progression.
 La voix de BIP utilise une voix française installée ; les sons des exercices,
 eux, sont tous enregistrés dans le jeu et n'en dépendent pas.
+
+SAUVEGARDE EN LIGNE FACULTATIVE
+Dans le choix des explorateurs ou les Réglages, ouvrir Sauvegarde en ligne.
+Créer un compte enseignant ou se connecter, puis choisir Ajouter les profils
+de cet appareil. Sur un autre appareil, utiliser le même compte enseignant.
+Les élèves gardent leurs profils de jeu sans adresse e-mail.
+Les progressions sont synchronisées avec kalimat-app sur Supabase.
+Hors ligne, les modifications restent sur l'appareil ; elles sont réessayées
+au retour du réseau. En cas de modifications sur deux appareils, un choix
+de version évite d'écraser automatiquement une progression différente.
+Pour une première confirmation ou une réinitialisation du mot de passe,
+la rubrique Confirmer un compte... du formulaire permet de coller le lien
+reçu par e-mail et de terminer directement dans Cosmos.

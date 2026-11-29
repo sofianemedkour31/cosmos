@@ -13,6 +13,8 @@ __pycache__/
 *.py[cod]
 *.log
 node_modules/
+supabase/.temp/
+supabase/.branches/
 .DS_Store
 Thumbs.db
 

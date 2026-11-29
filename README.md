@@ -8,7 +8,7 @@ La galaxie comporte **7 secteurs, 20 planètes et 60 étoiles**. Un nouvel explo
 
 ## Progression et sauvegardes
 
-- Chaque explorateur dispose de sa propre progression dans le navigateur.
+- Chaque explorateur dispose de sa propre progression. Sans connexion, elle reste sur l'appareil ; avec un compte enseignant, les profils de ce compte sont synchronisés avec Supabase.
 - Une partie antérieure commencée au relais de BIP peut y reprendre sans devoir recommencer les premiers lots. Les secteurs déjà commencés, étoiles, éclats et équipements sont conservés.
 - L'encodage préalable ouvre les défis « Décollage » (grille B), puis « Grand saut » (grille C), et enfin le « Code de l'étoile » (dictée). B et C s'enchaînent désormais sans attendre le lendemain. Un défi raté ne peut être retenté que le lendemain, sauf déverrouillage par l'enseignant.
 - La patrouille propose des combats sans perte de points de vie. Un sort de niveau 2 ou 3 s'apprend après trois lectures justes dans le temps ; ces sorts sont nécessaires pour accéder aux boss.
@@ -52,6 +52,22 @@ node --test tests/game.test.cjs
 
 Les captures de vérification sont enregistrées dans `output/verification-jeu`.
 
+Les tests de connexion sont dans `tests/cloud.test.cjs`. `npm ci` installe les dépendances de développement verrouillées ; installer Chromium avec `npx playwright install chromium`, puis exécuter `npm test`. Le scénario réseau est facultatif et utilise `COSMOS_LIVE_FIXTURE`, un fichier local de comptes de test temporaires, jamais versionné. `COSMOS_TEST_URL` permet de vérifier le site publié. Les tests SQL de séparation des comptes sont dans `supabase/tests/cosmos_rls.sql` et annulent toutes leurs données.
+
+## Sauvegarde Supabase
+
+Cosmos utilise le projet **kalimat-app** (`kcodekktvgreyprpxjhj`, région Paris). La table privée `cosmos.saves` conserve un espace de sauvegarde par enseignant : profils, étoiles, équipements, confusions et préférences. Les migrations versionnent les règles RLS et les deux fonctions publiques `cosmos_read_save` / `cosmos_write_save`, exécutées avec les droits du compte appelant. Les tables `archipel_state` et `push_subscriptions` sont conservées.
+
+Depuis le choix des explorateurs ou les Réglages, ouvrir **Sauvegarde en ligne**, puis créer un compte enseignant ou se connecter. Les élèves n'ont pas besoin d'adresse e-mail. Après connexion, le bouton **Ajouter les profils de cet appareil** importe volontairement les profils locaux, tout en gardant leur copie de départ. Sur un autre appareil, se connecter au même compte suffit pour les retrouver.
+
+Les changements sont envoyés automatiquement après une courte pause. Hors ligne, ils restent dans la copie locale du compte et sont réessayés au retour du réseau. Deux modifications concurrentes déclenchent un choix explicite entre la copie locale et celle en ligne ; une copie de secours locale est conservée avant remplacement. Une déconnexion réaffiche l'espace local et garde les modifications non envoyées dans le cache du compte concerné. Les copies de secours peuvent être retrouvées dans les données locales du navigateur ; l'export JSON reste disponible.
+
+Les paramètres globaux d'authentification de kalimat-app restent inchangés. Le retour après confirmation est actuellement configuré vers `localhost` : dans le formulaire Cosmos, la rubrique **Confirmer un compte ou réinitialiser un mot de passe avec le lien reçu** permet de coller le lien du bouton du courriel et de terminer directement dans le jeu. Pour un retour automatique, ajouter `https://cosmos-nine-khaki.vercel.app/` aux URL de redirection autorisées dans [Supabase Auth](https://supabase.com/dashboard/project/kcodekktvgreyprpxjhj/auth/url-configuration), en conservant les réglages de l'autre application. L'envoi d'e-mails dépend de la configuration SMTP existante du projet.
+
+Le contrôle Supabase indique que la [protection contre les mots de passe compromis](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection) est désactivée sur le projet partagé. Ce réglage global n'a pas été modifié. Les nouvelles inscriptions depuis Cosmos demandent au moins 10 caractères.
+
+`content/cloud-config.json` contient uniquement l'URL et une **clé publiable**, jamais une clé secrète ou `service_role`. Le client officiel Supabase est embarqué dans `src/vendor/supabase.min.js` pour conserver le fichier portable autonome. Pour mettre à jour ce client : `npm ci`, `npm run build:vendor`, puis `python scripts/build_game.py`.
+
 ## GitHub et Vercel
 
 Le dépôt du projet est https://github.com/sofianemedkour31/cosmos. La branche `main` sert à la production Vercel ; les autres branches peuvent fournir des aperçus.
@@ -60,4 +76,4 @@ Jeu en ligne : https://cosmos-nine-khaki.vercel.app/ — Projet Vercel : https:/
 
 `vercel.json` sélectionne un site statique. La commande `node scripts/build_vercel.cjs` copie le jeu autonome dans `public/index.html`, seul fichier servi en ligne. Aucune installation de dépendances ni variable d'environnement n'est nécessaire. Après avoir modifié les sources, régénérer `index.html` avec `python scripts/build_game.py`, puis envoyer le commit sur GitHub.
 
-Les guides de référence, fichiers temporaires, sauvegardes de test et archives locales sont exclus de Git. Les banques sources restent versionnées. Les sauvegardes des élèves restent dans leur navigateur ; pour passer du fichier local au site, exporter puis importer la progression depuis l'espace enseignant.
+Les guides de référence, fichiers temporaires, sauvegardes de test et archives locales sont exclus de Git. Les banques sources restent versionnées. Pour passer du fichier local au site, utiliser le même compte enseignant ou exporter puis importer la progression depuis l'espace enseignant.

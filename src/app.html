@@ -514,6 +514,15 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges}
 .item-name .say.mini{width:32px;height:32px;font-size:14px;vertical-align:middle}
 @media (max-width:560px){.rescue-stage{--rp:5}}
 
+
+.cloud-panel{width:min(100%,900px);margin:18px auto;display:grid;gap:12px;overflow-wrap:anywhere}
+.cloud-panel p{margin:0;font:700 15px/1.5 var(--ui-font)}
+.cloud-panel .cloud-small{font-size:13px}
+.cloud-form{display:grid;gap:10px;margin:12px 0;font:700 16px/1.4 var(--ui-font)}
+.cloud-form input{width:100%;min-width:0;box-sizing:border-box;padding:12px;border:3px solid var(--ink);border-radius:8px;background:#fff9df;color:#17203b;font:inherit}
+.cloud-dialog{width:min(100%,600px);max-height:90dvh;overflow:auto}
+.cloud-dialog summary{cursor:pointer;line-height:1.5}
+.cloud-message{color:#ffe6a0;line-height:1.5}
 </style>
 </head>
 <body>
@@ -534,6 +543,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges}
   <canvas id="wipe" aria-hidden="true"></canvas>
 </div>
 <script id="cosmos-game-data" type="application/json">{{GAME_DATA}}</script>
+<script>{{SUPABASE_VENDOR}}</script>
 <script>
 (() => {
 'use strict';
@@ -825,6 +835,8 @@ const AIDS = {colors: 'Couleurs', arcs: 'Arcs', none: 'Sans aide'};
    --------------------------------------------------------------------- */
 const STORE = 'cosmos-explorateurs-v2';
 const STORE_V1 = 'cosmos-lecture-progress-v1';
+let CLOUD_OWNER = null;
+try { const owner=localStorage.getItem('cosmos-cloud-owner-v1'); if(/^[0-9a-f-]{36}$/i.test(owner||'')) CLOUD_OWNER=owner; } catch {}
 const DEFAULT_SETTINGS = {music: true, sfx: true, voice: true, motion: 'auto', text: 'normal'};
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
 function newSlot(name, look, records = {}) {
@@ -833,12 +845,14 @@ function newSlot(name, look, records = {}) {
 }
 function loadSave() {
   let s = null;
-  try { s = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch {}
+  try { s = JSON.parse(localStorage.getItem(cloudSaveKey()) || 'null'); } catch {}
   if (!s || !Array.isArray(s.slots)) {
     s = {version: 2, current: null, slots: [], settings: {}};
     let v1 = null;
-    try { v1 = JSON.parse(localStorage.getItem(STORE_V1) || 'null'); } catch {}
-    if (!v1 || !Object.keys(v1).length) v1 = window.openai?.widgetState?.privateContent?.records || null;
+    if (!CLOUD_OWNER) {
+      try { v1 = JSON.parse(localStorage.getItem(STORE_V1) || 'null'); } catch {}
+      if (!v1 || !Object.keys(v1).length) v1 = window.openai?.widgetState?.privateContent?.records || null;
+    }
     if (v1 && Object.keys(v1).length) { const slot = newSlot('Explorateur 1', {}, v1); s.slots.push(slot); s.current = slot.id; }
   }
   s.settings = {...DEFAULT_SETTINGS, ...s.settings};
@@ -850,7 +864,8 @@ const S = () => SAVE.settings;
 let SLOT = SAVE.slots.find(x => x.id === SAVE.current) || null;
 function persist() {
   if (SLOT) SLOT.meta.last = today();
-  try { localStorage.setItem(STORE, JSON.stringify(SAVE)); } catch {}
+  try { localStorage.setItem(cloudSaveKey(), JSON.stringify(SAVE)); } catch {}
+  cloudQueueSave();
   try { window.openai?.setWidgetState?.({privateContent: {records: SLOT?.records || {}}, modelContent: {orphee: starCount(4), luma: starCount(5), nacre: starCount(6)}})?.catch?.(() => {}); } catch {}
 }
 const REC = () => SLOT.records;
@@ -1501,16 +1516,16 @@ function renderSlots(el) {
   for (const slot of SAVE.slots) {
     const stars = ALL_LOTS.reduce((n, lot) => n + [1, 2, 3].filter(p => slot.records[`${lot}:${p}`]?.star).length, 0);
     const r = rankInfo(slot.meta.earned);
-    list.append(h('button', {class: 'slot', type: 'button', onclick: () => { sfx('ok'); chooseSlot(slot); }, 'aria-label': `${slot.name}, niveau ${r.level}, ${stars} étoiles sur ${TOTAL_STARS}`},
+    list.append(h('button', {class: 'slot', type: 'button', disabled:!CLOUD.ready, onclick: () => { sfx('ok'); chooseSlot(slot); }, 'aria-label': `${slot.name}, niveau ${r.level}, ${stars} étoiles sur ${TOTAL_STARS}`},
       h('span', {class: 'slot-pic', style: '--px:3.4'}, heroCanvas(slot.look, 3.4)),
       h('span', {}, h('span', {class: 'slot-name'}, slot.name), h('br'), h('span', {class: 'slot-meta'}, `Niv. ${r.level} · ${r.title}`), h('br'), h('span', {class: 'slot-stars'}, `★ ${stars} / ${TOTAL_STARS} étoiles`))));
   }
-  list.append(h('button', {class: 'slot new', type: 'button', onclick: () => { sfx('ok'); go('create', renderCreate); }}, '＋ Nouvel explorateur'));
+  list.append(h('button', {class: 'slot new', type: 'button', disabled:!CLOUD.ready, onclick: () => { sfx('ok'); go('create', renderCreate); }}, '＋ Nouvel explorateur'));
   el.append(h('div', {class: 'win', style: 'width:min(100%,900px);margin:auto;display:grid;gap:16px'},
     h('div', {class: 'win-title'}, '✦ Journal de bord'),
     h('h2', {tabindex: '-1', style: 'font:900 clamp(22px,4vw,30px)/1.15 var(--ui-font)'}, 'Qui part en mission ?'),
     list,
-    h('div', {class: 'row-actions', style: 'justify-content:flex-start'}, h('button', {class: 'btn small ghost', type: 'button', onclick: () => openSettings()}, '⚙ Réglages'))));
+    h('div', {class: 'row-actions', style: 'justify-content:flex-start'}, h('button', {class: 'btn small ghost', type: 'button', onclick: () => openSettings()}, '⚙ Réglages'))),cloudPanel());
 }
 function chooseSlot(slot) { MAP_SEL = null; SLOT = slot; SAVE.current = slot.id; persist(); applyPrefs(); afterLogin(); }
 function afterLogin() {
@@ -2762,6 +2777,7 @@ function renderSettings() {
   const m = MODAL(), s = S();
   const bool = {true: 'Oui', false: 'Non'};
   const rows = [
+    h('button',{class:'btn blue',type:'button',onclick:()=>cloudOpenAccount()},'☁ Sauvegarde en ligne'),
     seg('Musique', 'Sur la carte uniquement : jamais pendant l’écoute.', bool, s.music, v => { s.music = v === 'true'; persist(); if (s.music) { if (AU.wanted) playMusic(AU.wanted); } else stopMusic(true); }),
     seg('Bruitages', null, bool, s.sfx, v => { s.sfx = v === 'true'; persist(); }),
     seg('Voix de BIP', VOICE ? 'Lit les consignes (jamais les sons à lire).' : 'Aucune voix française sur cet appareil.', bool, s.voice && Boolean(VOICE), v => { s.voice = v === 'true'; persist(); }),
@@ -2828,7 +2844,7 @@ function renderTeacher(el) {
     const blob = new Blob([JSON.stringify({app: 'explorateurs-du-cosmos', version: 2, exported: new Date().toISOString(), slots: SAVE.slots}, null, 1)], {type: 'application/json'});
     const a = h('a', {href: URL.createObjectURL(blob), download: `explorateurs-progression-${today()}.json`}); document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   };
-  el.append(h('div', {class: 'win teacher', style: 'display:grid;gap:14px'},
+  el.append(cloudPanel(),h('div', {class: 'win teacher', style: 'display:grid;gap:14px'},
     h('div', {class: 'win-title'}, '🔒 Espace enseignant'), teacherFilter(),
     h('h2', {tabindex: '-1', style: 'font:900 22px/1.2 var(--ui-font)'}, 'Suivi des explorateurs de cet appareil'),
     h('p', {class: 'muted', style: 'font:700 13px/1.5 var(--ui-font)'}, 'Légende par étoile (É1 à É3) : E = signal écrit · Ds / Dm = Décollage (grille B) syllabes / mots · Gs / Gm = Grand saut (grille C) · ★ = étoile (code de l’étoile réussi). ◆ = boss vaincu. « Lever les verrous du jour » autorise un nouvel essai d’un défi déjà tenté aujourd’hui.'),
@@ -2857,11 +2873,13 @@ document.addEventListener('visibilitychange', () => {
 });
 addEventListener('resize', () => { clearTimeout(SKY.rt); SKY.rt = setTimeout(skyResize, 200); });
 {{JOURNEY_CODE}}
+{{CLOUD_CODE}}
 
 applyPrefs();
 skyResize();
 requestAnimationFrame(skyLoop);
 show('title', renderTitle);
+cloudBoot().catch(cloudFailure);
 function fxStill(key, t, weak = false) {
   const st = B.ui.stage; $$('.fx', st).forEach(c => c.remove());
   const sr = st.getBoundingClientRect();
@@ -2870,7 +2888,8 @@ function fxStill(key, t, weak = false) {
   const plan = FX[key]({W: cv.width, H: cv.height, hero: center(B.ui.hero), foe: center(B.ui.foe), weak});
   plan.draw(cv.getContext('2d'), t); return {dur: plan.dur, impact: plan.impact};
 }
-window.__cosmos = {SAVE, get B() { return B; }, today, chooseSlot, openCamp, startBattle, fxStill, openSector, trialCleared, sectorDone, sectorOpen, currentSector, starAvailable, startTrial, questionsFor, writingOf};
+window.__cosmos = {SAVE, get B() { return B; }, today, chooseSlot, openCamp, startBattle, fxStill, openSector, trialCleared, sectorDone, sectorOpen, currentSector, starAvailable, startTrial, questionsFor, writingOf, persist, cloudSync,
+  get cloudStatus(){return {owner:CLOUD_OWNER,ready:CLOUD.ready,dirty:CLOUD.meta.dirty,revision:CLOUD.meta.revision,busy:CLOUD.busy,conflict:Boolean(CLOUD.conflict),message:CLOUD.message};}};
 })();
 
 </script>
