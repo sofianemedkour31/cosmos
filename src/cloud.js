@@ -13,6 +13,12 @@ function fingerprint(value){
   return JSON.stringify(value);
 }
 function cloudSnapshot(){return clone({version:2,current:SAVE.current,slots:SAVE.slots,settings:SAVE.settings});}
+function cloudNativeSnapshot(){const s=cloudSnapshot();s.slots=s.slots.filter(p=>!p._student?.remote);if(!s.slots.some(p=>p.id===s.current))s.current=null;return s;}
+function cloudApplyNative(snapshot){cloudApply({...snapshot,slots:[...snapshot.slots,...SAVE.slots.filter(p=>p._student?.remote)]});}
+function cloudApplyStudent(profile,id){const s=cloudSnapshot(),i=s.slots.findIndex(p=>p._student?.id===id);if(i>=0){if(profile)s.slots[i]=profile;else s.slots.splice(i,1);}else if(profile)s.slots.push(profile);cloudApply(s);}
+function studentBases(){return CLOUD.meta.students||(CLOUD.meta.students={});}
+function personalCode(code){return String(code||'').toUpperCase().replace(/[\s-]/g,'');}
+function displayStudentCode(code){return personalCode(code).match(/.{1,4}/g)?.join('-')||'';}
 function cloudDeviceKey(){
   let key=cloudRead('cosmos-device-key-v1');
   if(!/^[0-9a-f]{64}$/.test(key||'')){key=Array.from(crypto.getRandomValues(new Uint8Array(32))).map(x=>x.toString(16).padStart(2,'0')).join('');cloudStore('cosmos-device-key-v1',key);}
@@ -23,13 +29,14 @@ async function cloudRequest(action,args={},admin=false){
   const token=admin?DASH.code:cloudDeviceKey();
   const response=await fetch(CLOUD_CONFIG.url+'/functions/v1/cosmos-student-sync',{
     method:'POST',headers:{apikey:CLOUD_CONFIG.publishableKey,Authorization:'Bearer '+token,'Content-Type':'application/json'},
-    body:JSON.stringify({action,...args}),signal:AbortSignal.timeout(12000)
+    body:JSON.stringify({action,...args}),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(12000):undefined
   });
   const data=await response.json();
-  if(!response.ok){const error=new Error(data.error||'SYNC_UNAVAILABLE');error.status=response.status;error.device=data.device;throw error;}
+  if(!response.ok){const error=new Error(data.error||'SYNC_UNAVAILABLE');error.status=response.status;error.device=data.device;error.student=data.student;throw error;}
   return data;
 }
 function mergeCloud(base,local,remote,key=''){
+  if(key==='_student')return clone(remote||local);
   if(fingerprint(local)===fingerprint(base))return clone(remote);
   if(fingerprint(remote)===fingerprint(base))return clone(local);
   if(fingerprint(local)===fingerprint(remote))return clone(local);
@@ -76,18 +83,24 @@ function cloudQueueSave(){
 }
 async function cloudFlush(){
   if(CLOUD.busy||!CLOUD.meta.dirty)return;
-  CLOUD.busy=true;const counter=CLOUD.counter,snapshot=cloudSnapshot();cloudUpdatePanels();
+  CLOUD.busy=true;const counter=CLOUD.counter,snapshot=cloudNativeSnapshot();cloudUpdatePanels();
   try{
-    const {saved}=await cloudRequest('push',{snapshot,revision:CLOUD.meta.revision||0});
-    CLOUD.meta={id:saved.id,revision:saved.revision,dirty:counter!==CLOUD.counter,base:snapshot,lastSync:saved.updated_at};
+    if((snapshot.slots.length||CLOUD.meta.revision)&&fingerprint(snapshot)!==fingerprint(CLOUD.meta.base)){
+      const {saved}=await cloudRequest('push',{snapshot,revision:CLOUD.meta.revision||0});
+      const confirmed=saved.snapshot||snapshot;
+      cloudApplyNative(mergeCloud(snapshot,cloudNativeSnapshot(),confirmed));
+      Object.assign(CLOUD.meta,{id:saved.id,revision:saved.revision,base:confirmed,lastSync:saved.updated_at});
+    }
+    await cloudSyncStudents(true);
+    CLOUD.meta.dirty=counter!==CLOUD.counter;
     CLOUD.message='';CLOUD.retries=0;cloudSaveMeta();
   }catch(error){
     if(error.status!==409)throw error;
     const remote=error.device;
     if(!remote){CLOUD.meta.revision=0;CLOUD.meta.dirty=true;}
     else{
-      const merged=mergeCloud(CLOUD.meta.base||{version:2,current:null,slots:[],settings:{}},cloudSnapshot(),remote.snapshot);
-      cloudApply(merged);CLOUD.meta={id:remote.id,revision:remote.revision,base:remote.snapshot,dirty:fingerprint(cloudSnapshot())!==fingerprint({...remote.snapshot,current:SAVE.current}),lastSync:remote.updated_at};
+      const merged=mergeCloud(CLOUD.meta.base||{version:2,current:null,slots:[],settings:{}},cloudNativeSnapshot(),remote.snapshot);
+      cloudApplyNative(merged);Object.assign(CLOUD.meta,{id:remote.id,revision:remote.revision,base:remote.snapshot,dirty:true,lastSync:remote.updated_at});
     }
     cloudSaveMeta();
   }finally{CLOUD.busy=false;cloudUpdatePanels();}
@@ -99,15 +112,79 @@ async function cloudSync(){
   if(!SAVE.slots.length&&!CLOUD.meta.revision)return;
   CLOUD.busy=true;const counter=CLOUD.counter;
   try{
-    const {device}=await cloudRequest('pull');
-    if(device){
-      const merged=mergeCloud(CLOUD.meta.base||{version:2,current:null,slots:[],settings:{}},cloudSnapshot(),device.snapshot);
-      cloudApply(merged);CLOUD.meta={id:device.id,revision:device.revision,base:device.snapshot,lastSync:device.updated_at,dirty:counter!==CLOUD.counter||fingerprint({...merged,current:null})!==fingerprint({...device.snapshot,current:null})};
-    }else if(SAVE.slots.length){CLOUD.meta.revision=0;CLOUD.meta.dirty=true;}
+    if(cloudNativeSnapshot().slots.length||CLOUD.meta.revision){
+      const {device}=await cloudRequest('pull');
+      if(device){
+        const merged=mergeCloud(CLOUD.meta.base||{version:2,current:null,slots:[],settings:{}},cloudNativeSnapshot(),device.snapshot);
+        cloudApplyNative(merged);Object.assign(CLOUD.meta,{id:device.id,revision:device.revision,base:device.snapshot,lastSync:device.updated_at,dirty:counter!==CLOUD.counter||fingerprint({...merged,current:null})!==fingerprint({...device.snapshot,current:null})});
+      }else if(cloudNativeSnapshot().slots.length){CLOUD.meta.revision=0;CLOUD.meta.dirty=true;}
+    }
+    await cloudSyncStudents(false);
     CLOUD.message='';cloudSaveMeta();
     if(CURRENT==='teacher')show('teacher',renderTeacher);
   }finally{CLOUD.busy=false;cloudUpdatePanels();}
   if(CLOUD.meta.dirty)await cloudFlush();
+}
+async function cloudSyncStudents(write){
+  for(const profile of [...SAVE.slots.filter(p=>p._student?.remote)]){
+    const id=profile._student.id,base=studentBases()[id]||{id:profile.id,_student:clone(profile._student)},sent=clone(profile);
+    if(write&&fingerprint(sent)===fingerprint(base))continue;
+    try{
+      const {student}=await cloudRequest(write?'student_write':'student_read',{personalCode:profile._student.code,...(write?{profile:sent,revision:base._student.revision}:{})});
+      const local=SAVE.slots.find(p=>p._student?.id===id);if(!local)continue;
+      const merged=mergeCloud(write?sent:base,local,student);
+      cloudApplyStudent(merged,id);studentBases()[id]=student;CLOUD.meta.lastSync=new Date().toISOString();
+      if(fingerprint(merged)!==fingerprint(student))CLOUD.meta.dirty=true;
+    }catch(error){
+      if(error.status===404){cloudApplyStudent(null,id);delete studentBases()[id];continue;}
+      if(error.status!==409||!error.student)throw error;
+      const local=SAVE.slots.find(p=>p._student?.id===id);if(!local)continue;
+      cloudApplyStudent(mergeCloud(base,local,error.student),id);studentBases()[id]=error.student;
+      CLOUD.meta.dirty=true;CLOUD.counter++;
+    }
+  }
+}
+function studentLogin(){
+  const modal=MODAL();modal.hidden=false;
+  const input=h('input',{id:'cosmos-student-code',type:'text',autocomplete:'off',autocapitalize:'characters',spellcheck:false,maxlength:20,placeholder:'XXXX-XXXX-XXXX',style:'text-transform:uppercase;width:100%;box-sizing:border-box'});
+  const status=h('p',{role:'status'});
+  const form=h('form',{class:'cloud-form',onsubmit:async e=>{
+    e.preventDefault();const button=$('button',form);button.disabled=true;status.textContent='Recherche de ton explorateur…';
+    try{
+      if(!/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{12}$/.test(personalCode(input.value)))throw Object.assign(new Error('CODE'),{status:404});
+      const {student}=await cloudRequest('student_read',{personalCode:input.value});
+      const existing=SAVE.slots.find(p=>p._student?.id===student._student.id);
+      if(!existing){cloudApplyStudent(student,student._student.id);if(student._student.remote)studentBases()[student._student.id]=clone(student);}
+      cloudSaveMeta();closeModal();chooseSlot(existing||SAVE.slots.find(p=>p._student?.id===student._student.id));
+    }catch(error){status.textContent=error.status===404?'Code élève introuvable. Vérifie les 12 caractères.':'Connexion nécessaire pour retrouver ton profil. Réessaie quand le réseau est disponible.';}
+    finally{button.disabled=false;}
+  }},h('label',{for:'cosmos-student-code'},'Code élève personnel'),input,h('button',{class:'btn',type:'submit'},'Retrouver mon explorateur'),status);
+  modal.replaceChildren(h('div',{class:'win cloud-dialog',role:'dialog','aria-modal':'true','aria-label':'Retrouver mon explorateur'},h('h2',{},'Ton explorateur te suit'),
+    h('p',{},'Saisis ton code pour retrouver ton profil et tes progrès sur cette tablette.'),form,h('button',{class:'btn ghost',type:'button',onclick:closeModal},'Fermer')));input.focus();
+}
+async function showStudentCode(){
+  const slot=SLOT;if(!slot)return;
+  const modal=MODAL();modal.hidden=false;
+  const status=h('p',{role:'status'},'Recherche de ton code…'),body=h('div',{class:'win cloud-dialog',role:'dialog','aria-modal':'true','aria-label':'Mon code élève'},
+    h('h2',{},'Mon code élève'),h('p',{},'Garde ce code : il permet de retrouver ton explorateur et tes progrès sur une autre tablette. Confie-le uniquement à ton enseignant ou à ta famille.'),status,
+    h('button',{class:'btn ghost',type:'button',onclick:closeModal},'Fermer'));
+  modal.replaceChildren(body);
+  if(!slot._student?.code&&navigator.onLine)try{
+    const deadline=Date.now()+15000;
+    while(CLOUD.busy&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,100));
+    await cloudSync();
+  }catch{}
+  if(modal.hidden||!body.isConnected)return;
+  if(!slot._student?.code){status.textContent='Connecte cette tablette à Internet pour obtenir ton code. Ta progression reste conservée ici.';return;}
+  const formatted=displayStudentCode(slot._student.code);
+  status.replaceChildren(h('strong',{style:'display:block;font-size:clamp(18px,6vw,28px);letter-spacing:2px;overflow-wrap:anywhere;user-select:all'},formatted));
+  body.insertBefore(h('button',{class:'btn blue',type:'button',onclick:async()=>{try{await navigator.clipboard.writeText(formatted);toast('Code élève copié.');}catch{toast('Recopie les 12 caractères de ton code.');}}},'Copier mon code'),body.lastChild);
+}
+function cloudImportedStudent(slot){
+  delete slot._remote;
+  if(slot._student?.code){const existing=SAVE.slots.find(s=>s._student?.id===slot._student.id);
+    slot.id=existing?.id||slot._student.id;slot._student.remote=existing?existing._student.remote:true;
+  }return slot;
 }
 function cloudStatus(){
   if(CLOUD.message)return CLOUD.message;

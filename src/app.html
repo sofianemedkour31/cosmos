@@ -1520,6 +1520,7 @@ function renderSlots(el) {
     h('div', {class: 'win-title'}, '✦ Journal de bord'),
     h('h2', {tabindex: '-1', style: 'font:900 clamp(22px,4vw,30px)/1.15 var(--ui-font)'}, 'Qui part en mission ?'),
     list,
+    h('button', {class: 'btn blue', type: 'button', onclick: studentLogin}, 'J’ai déjà un code élève'),
     h('div', {class: 'row-actions', style: 'justify-content:flex-start'}, h('button', {class: 'btn small ghost', type: 'button', onclick: () => openSettings()}, '⚙ Réglages'))),cloudPanel());
 }
 function chooseSlot(slot) { MAP_SEL = null; SLOT = slot; SAVE.current = slot.id; persist(); applyPrefs(); afterLogin(); }
@@ -2780,6 +2781,7 @@ function renderSettings() {
   ];
   if (SLOT) rows.push(
     h('p', {class: 'win-title', style: 'margin-top:6px'}, `Pour ${SLOT.name}`),
+    h('button', {class: 'btn blue', type: 'button', onclick: showStudentCode}, 'Mon code élève'),
     seg('Aide de lecture', 'Pour les mots écrits.', AIDS, SLOT.aid, v => { SLOT.aid = v; persist(); }),
     seg('Clavier', 'Simplifié : seulement les lettres utiles et quelques intrus.', {full: 'Complet', simple: 'Simplifié'}, SLOT.keys, v => { SLOT.keys = v; persist(); }));
   const hold = h('button', {class: 'btn small ghost hold', type: 'button'}, h('i'), '🔒 Espace enseignant (maintenir 2 s)');
@@ -2821,7 +2823,7 @@ function renderTeacher(el) {
       persist(); toast(`Verrous du jour levés pour ${slot.name}.`);
     }}, '🔓 Lever les verrous du jour');
     const replayTuto = h('button', {class: 'btn small ghost', type: 'button', onclick: () => { if(slot._remote){dashboardCommand(slot,'tutorial');return;} slot.meta.tuto = 'map'; persist(); toast(`Le tutoriel sera rejoué pour ${slot.name}.`); }}, '↺ Rejouer le tutoriel');
-    return h('tr', {}, h('td', {}, h('strong', {}, slot.name), h('br'), h('span', {class: 'muted'}, `Niv. ${rankInfo(slot.meta.earned).level} · ✦ ${slot.meta.earned - slot.meta.spent}`), h('br'), h('span', {class: 'muted'}, `Vu le ${slot.meta.last || '—'}`), h('br'), h('span', {class: 'diag', style: 'color:#ffc2cc'}, (() => { const c = topConfusions(slot); return c.length ? `Confusions : ${c.map(x => `${x.label} ×${x.n}`).join(' · ')}` : 'Confusions : aucune'; })()),
+    return h('tr', {}, h('td', {}, h('strong', {}, slot.name), h('br'), slot._student?.code ? h('span', {class:'muted',style:'user-select:all'}, `Code élève : ${displayStudentCode(slot._student.code)}`) : null, h('br'), h('span', {class: 'muted'}, `Niv. ${rankInfo(slot.meta.earned).level} · ✦ ${slot.meta.earned - slot.meta.spent}`), h('br'), h('span', {class: 'muted'}, `Vu le ${slot.meta.last || '—'}`), h('br'), h('span', {class: 'diag', style: 'color:#ffc2cc'}, (() => { const c = topConfusions(slot); return c.length ? `Confusions : ${c.map(x => `${x.label} ×${x.n}`).join(' · ')}` : 'Confusions : aucune'; })()),
       h('br'), h('span', {class: 'diag'}, (() => { const it = Object.entries(slot.meta.items || {}).filter(([, v]) => v[1] > 0).sort((a, b) => b[1][1] - a[1][1]).slice(0, 4); return it.length ? `À revoir : ${it.map(([w, v]) => `${w} (${v[1]}✗/${v[0]}✓)`).join(', ')}` : ''; })()),
       h('br'), h('span', {class: 'cell-steps'}, `Grimoire : ${[['syllables', 2], ['words', 2], ['syllables', 3], ['words', 3]].map(([k, l]) => `${SPELLS[k][l - 1].name.slice(0, 3)} ${Math.min(LEARN_GOAL, slot.meta.grimoire?.[`${k}:${l}`] || 0)}/${LEARN_GOAL}`).join(' · ')}`)),
       ...lotCells, h('td', {}, teacherTrials(slot.records)), h('td', {}, h('div', {class: 'teacher-actions'}, unlock, replayTuto, del)));
@@ -2829,7 +2831,7 @@ function renderTeacher(el) {
   const file = h('input', {type: 'file', accept: 'application/json,.json', hidden: true, onchange: e => {
     const f = e.target.files[0]; if (!f) return;
     const rd = new FileReader();
-    rd.onload = () => { try { const data = JSON.parse(rd.result); const incoming = data.slots || []; let added = 0; for (const s of incoming) { const i = SAVE.slots.findIndex(x => x.id === s.id); if (i >= 0) SAVE.slots[i] = s; else SAVE.slots.push(s); added++; } persist(); toast(`${plural(added, 'profil')} importé${added > 1 ? 's' : ''}.`); show('teacher', renderTeacher); } catch { toast('Fichier illisible.'); } };
+    rd.onload = () => { try { const data = JSON.parse(rd.result); const incoming = data.slots || []; let added = 0; for (const raw of incoming) { const s=cloudImportedStudent(raw); const i = SAVE.slots.findIndex(x => x.id === s.id); if (i >= 0) SAVE.slots[i] = s; else SAVE.slots.push(s); added++; } persist(); toast(`${plural(added, 'profil')} importé${added > 1 ? 's' : ''}.`); show('teacher', renderTeacher); } catch { toast('Fichier illisible.'); } };
     rd.readAsText(f);
   }});
   const framed = (() => { try { return window.self !== window.top; } catch { return true; } })();

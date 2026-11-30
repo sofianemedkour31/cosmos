@@ -33,8 +33,30 @@ Deno.serve(async(req:Request)=>{
     if(body.action==='pull')return reply(200,{device:(await rpc('cosmos_device_read',{p_key_hash:tokenHash}))[0]||null});
     if(body.action==='push'){
       if(!validSnapshot(body.snapshot)||!Number.isSafeInteger(body.revision)||body.revision<0)return reply(400,{error:'SAVE_INVALID'});
-      try{return reply(200,{saved:(await rpc('cosmos_device_write',{p_key_hash:tokenHash,p_snapshot:body.snapshot,p_expected_revision:body.revision}))[0]});}
+      try{await rpc('cosmos_device_write',{p_key_hash:tokenHash,p_snapshot:body.snapshot,p_expected_revision:body.revision});return reply(200,{saved:(await rpc('cosmos_device_read',{p_key_hash:tokenHash}))[0]});}
       catch(e:any){if(e.code==='PT409')return reply(409,{error:'CONFLICT',device:(await rpc('cosmos_device_read',{p_key_hash:tokenHash}))[0]});throw e;}
+    }
+    if(body.action==='student_read'||body.action==='student_write'){
+      const code=String(body.personalCode||'').toUpperCase().replace(/[\s-]/g,'');
+      if(!/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{12}$/.test(code))return reply(404,{error:'STUDENT_NOT_FOUND'});
+      const codeHash=await hash(code);
+      const present=(row:any)=>{
+        if(!row)return null;
+        const remote=!same(tokenHash,row.home_key_hash);
+        return {...row.profile,id:remote?row.student_id:row.profile.id,
+          _student:{id:row.student_id,code:row.access_code,revision:row.revision,homeDeviceId:row.home_device_id,remote}};
+      };
+      if(body.action==='student_read'){
+        const student=present((await rpc('cosmos_student_read',{p_code_hash:codeHash}))[0]);
+        return student?reply(200,{student}):reply(404,{error:'STUDENT_NOT_FOUND'});
+      }
+      if(!validSnapshot({version:2,slots:[body.profile],settings:{}})||!Number.isSafeInteger(body.revision)||body.revision<1)return reply(400,{error:'SAVE_INVALID'});
+      try{return reply(200,{student:present((await rpc('cosmos_student_write',{p_code_hash:codeHash,p_profile:body.profile,p_expected_revision:body.revision}))[0])});}
+      catch(e:any){
+        if(e.code==='PT404')return reply(404,{error:'STUDENT_NOT_FOUND'});
+        if(e.code==='PT409')return reply(409,{error:'STUDENT_CONFLICT',student:present((await rpc('cosmos_student_read',{p_code_hash:codeHash}))[0])});
+        throw e;
+      }
     }
     if(body.action==='dashboard_list')return reply(200,await rpc('cosmos_dashboard_list',{p_offset:Number.isSafeInteger(body.offset)?Math.max(0,body.offset):0}));
     if(body.action==='dashboard_command'){

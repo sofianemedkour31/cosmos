@@ -18,7 +18,7 @@ async function open(key=testKeys[0],options={}){
   localStorage.setItem('cosmos-device-key-v1',JSON.stringify(key));
   if(!localStorage.getItem('cosmos-explorateurs-v2'))localStorage.setItem('cosmos-explorateurs-v2',JSON.stringify({version:2,current:null,slots:[],settings:{music:false,sfx:false,voice:false,motion:'reduced'}}));
  },key);
- const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(URL);
+ const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));page.on('requestfailed',r=>{if(live)console.error('Réseau :',r.failure()?.errorText);});page.on('response',async r=>{if(live&&r.url().endsWith('/cosmos-student-sync')&&r.status()>=500)console.error('API :',r.status(),await r.text());});await page.goto(URL);
  await page.getByRole('button',{name:'Appuie pour commencer'}).click();
  await page.locator('[data-screen="slots"]').waitFor({state:'visible'});return {page,context};
 }
@@ -29,7 +29,7 @@ async function create(page,name){
  await page.locator('[data-screen="map"]').waitFor({state:'visible'});
  await page.getByRole('button',{name:'Passer le tutoriel'}).click();
 }
-async function synced(page,revision=1){await page.waitForFunction(n=>{const c=window.__cosmos.cloudStatus;return c.revision>=n&&!c.dirty&&!c.busy;},revision,{timeout:30000});}
+async function synced(page,revision=1){try{await page.waitForFunction(n=>{const c=window.__cosmos.cloudStatus;return c.revision>=n&&!c.dirty&&!c.busy;},revision,{timeout:30000});}catch(e){console.error(await page.evaluate(()=>window.__cosmos.cloudStatus));throw e;}}
 async function teacher(page){
  await page.getByRole('button',{name:/Réglages/}).click();
  await page.getByRole('button',{name:'Espace enseignant (maintenir 2 s)'}).press('Enter',{delay:2150});
@@ -94,5 +94,73 @@ test('les élèves remontent dans le dashboard privé et les actions enseignant 
   await a.page.waitForFunction(()=>window.__cosmos.SAVE.slots.length===0,null,{timeout:20000});
   await t.page.getByRole('button',{name:'Verrouiller le dashboard',exact:true}).click();
   assert.equal(await t.page.getByRole('row').filter({hasText:nameB}).count(),0);
+ }finally{await Promise.all([a.context.close(),b.context.close(),t.context.close()]);}
+});
+
+test('un code personnel retrouve un seul élève sur une autre tablette et fusionne les progrès hors ligne',{skip:!live,timeout:180000},async()=>{
+ const keys=[crypto.randomBytes(32).toString('hex'),crypto.randomBytes(32).toString('hex')];
+ const p=path.join(ROOT,'tmp/vercel/student-test-hashes.json');
+ fs.writeFileSync(p,JSON.stringify([...new Set([...JSON.parse(fs.readFileSync(p,'utf8')),...keys.map(k=>crypto.createHash('sha256').update(k).digest('hex'))])]));
+ const nonce=[...crypto.randomBytes(5)].map(x=>String.fromCharCode(97+x%26)).join('');
+ const name='Code'+nonce,peer='Autre'+nonce;
+ const a=await open(keys[0]),b=await open(keys[1],{viewport:{width:320,height:740}}),t=await open(crypto.randomBytes(32).toString('hex'));
+ const clean=async page=>page.waitForFunction(()=>!window.__cosmos.cloudStatus.dirty&&!window.__cosmos.cloudStatus.busy,null,{timeout:35000});
+ const sync=async page=>{await clean(page);await page.evaluate(()=>window.__cosmos.cloudSync());await clean(page);};
+ try{
+  await create(a.page,name);await synced(a.page);
+  await a.page.evaluate(peer=>{const c=window.__cosmos,s=c.SAVE.slots[0];s.records['1:1']={star:true};s.meta.earned=25;c.SAVE.slots.push({...JSON.parse(JSON.stringify(s)),id:'peer',name:peer,_student:undefined});c.persist();},peer);
+  await synced(a.page,2);
+  const code=await a.page.evaluate(()=>window.__cosmos.SAVE.slots[0]._student.code);
+  assert.match(code,/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{12}$/);
+  await a.page.getByRole('button',{name:/Réglages/}).click();
+  await a.page.getByRole('button',{name:'Mon code élève',exact:true}).click();
+  await a.page.getByText(code.match(/.{4}/g).join('-'),{exact:true}).waitFor();
+  await a.page.getByRole('button',{name:'Fermer',exact:true}).click();
+  await b.page.getByRole('button',{name:'J’ai déjà un code élève',exact:true}).click();
+  assert.ok(await b.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await b.page.getByLabel('Code élève personnel',{exact:true}).fill('2222-2222-2222');
+  await b.page.getByRole('button',{name:'Retrouver mon explorateur',exact:true}).click();
+  await b.page.getByText('Code élève introuvable. Vérifie les 12 caractères.',{exact:true}).waitFor();
+  await b.page.getByLabel('Code élève personnel',{exact:true}).fill(code.toLowerCase().match(/.{4}/g).join('-'));
+  await b.page.getByRole('button',{name:'Retrouver mon explorateur',exact:true}).click();
+  await b.page.waitForFunction(name=>window.__cosmos.SAVE.slots.some(s=>s.name===name),name);
+  await clean(b.page);
+  assert.deepEqual(await b.page.evaluate(()=>window.__cosmos.SAVE.slots.map(s=>s.name)),[name]);
+  assert.equal(await b.page.evaluate(()=>window.__cosmos.SAVE.slots[0].records['1:1'].star),true);
+  assert.ok(await b.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  const payload=await b.page.evaluate(async({code,key})=>{const r=await fetch('https://kcodekktvgreyprpxjhj.supabase.co/functions/v1/cosmos-student-sync',{method:'POST',headers:{apikey:'sb_publishable_mJPfvRhvt1Ka8sE-b6fMqA_rVO7F5nT',Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({action:'student_read',personalCode:code})});return r.json();},{code,key:keys[1]});
+  assert.deepEqual(Object.keys(payload),['student']);assert.equal(JSON.stringify(payload).includes(peer),false);assert.equal(JSON.stringify(payload).includes('key_hash'),false);
+  await b.page.evaluate(()=>{const c=window.__cosmos,s=c.SAVE.slots[0];s.records['1:2']={star:true};s.meta.earned=50;c.persist();});
+  await clean(b.page);await sync(a.page);
+  assert.equal(await a.page.evaluate(()=>window.__cosmos.SAVE.slots[0].records['1:2'].star),true);
+  await b.page.reload();await b.page.getByRole('button',{name:'Appuie pour commencer'}).click();
+  await b.page.getByRole('button',{name:new RegExp('^'+name+', niveau')}).click();await sync(b.page);
+  assert.equal(await b.page.evaluate(()=>window.__cosmos.SAVE.slots.length),1);
+  assert.equal(await b.page.evaluate(()=>window.__cosmos.SAVE.slots[0]._student.code),code);
+  await b.page.getByRole('button',{name:/Réglages/}).click();await b.page.getByRole('button',{name:'Mon code élève',exact:true}).click();
+  await b.page.getByText(code.match(/.{4}/g).join('-'),{exact:true}).waitFor();
+  assert.ok(await b.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await b.page.screenshot({path:path.join(ROOT,'output/verification-jeu/code-eleve-mobile.png'),fullPage:true});
+  await b.page.getByRole('button',{name:'Fermer',exact:true}).click();
+  await Promise.all([a.context.setOffline(true),b.context.setOffline(true)]);
+  await a.page.evaluate(()=>{window.__cosmos.SAVE.slots[0].meta.earned+=5;window.__cosmos.persist();});
+  await b.page.evaluate(()=>{window.__cosmos.SAVE.slots[0].meta.earned+=7;window.__cosmos.persist();});
+  await a.context.setOffline(false);await sync(a.page);
+  await b.context.setOffline(false);await sync(b.page);await sync(a.page);
+  assert.equal(await a.page.evaluate(()=>window.__cosmos.SAVE.slots[0].meta.earned),62);
+  assert.equal(await b.page.evaluate(()=>window.__cosmos.SAVE.slots[0].meta.earned),62);
+  await teacher(t.page);await t.page.getByRole('button',{name:'Voir tous les élèves',exact:true}).click();
+  await t.page.getByLabel('Code enseignant',{exact:true}).fill(adminCode);await t.page.getByRole('button',{name:'Ouvrir le dashboard',exact:true}).click();
+  const row=t.page.getByRole('row').filter({hasText:name});await row.waitFor();assert.equal(await row.count(),1);
+  await row.getByText('Code élève : '+code.match(/.{4}/g).join('-'),{exact:true}).waitFor();
+  await t.page.getByRole('row').filter({hasText:peer}).waitFor();
+  await row.getByRole('button',{name:'Rejouer le tutoriel'}).click();await t.page.getByText('Le tutoriel sera rejoué.',{exact:true}).waitFor();
+  await sync(b.page);assert.equal(await b.page.evaluate(()=>window.__cosmos.SAVE.slots[0].meta.tuto),'map');
+  await b.context.setOffline(true);await b.page.evaluate(()=>{window.__cosmos.SAVE.slots[0].meta.earned+=3;window.__cosmos.persist();});
+  await row.getByRole('button',{name:'Supprimer'}).click();await row.getByRole('button',{name:'Confirmer ?',exact:true}).click();
+  await t.page.getByText('Profil retiré.',{exact:true}).waitFor();
+  await b.context.setOffline(false);await sync(b.page);await sync(a.page);
+  assert.equal(await b.page.evaluate(()=>window.__cosmos.SAVE.slots.length),0);
+  assert.deepEqual(await a.page.evaluate(()=>window.__cosmos.SAVE.slots.map(s=>s.name)),[peer]);
  }finally{await Promise.all([a.context.close(),b.context.close(),t.context.close()]);}
 });
