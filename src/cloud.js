@@ -17,8 +17,8 @@ function cloudNativeSnapshot(){const s=cloudSnapshot();s.slots=s.slots.filter(p=
 function cloudApplyNative(snapshot){cloudApply({...snapshot,slots:[...snapshot.slots,...SAVE.slots.filter(p=>p._student?.remote)]});}
 function cloudApplyStudent(profile,id){const s=cloudSnapshot(),i=s.slots.findIndex(p=>p._student?.id===id);if(i>=0){if(profile)s.slots[i]=profile;else s.slots.splice(i,1);}else if(profile)s.slots.push(profile);cloudApply(s);}
 function studentBases(){return CLOUD.meta.students||(CLOUD.meta.students={});}
-function personalCode(code){return String(code||'').toUpperCase().replace(/[\s-]/g,'');}
-function displayStudentCode(code){return personalCode(code).match(/.{1,4}/g)?.join('-')||'';}
+function studentPin(slot){return (!slot._remote&&CLOUD.meta.pins?.[slot.id])||slot._student?.pin||'';}
+function setStudentPin(slot,pin){(CLOUD.meta.pins||={})[slot.id]=pin;CLOUD.pinError=false;cloudQueueSave();}
 function cloudDeviceKey(){
   let key=cloudRead('cosmos-device-key-v1');
   if(!/^[0-9a-f]{64}$/.test(key||'')){key=Array.from(crypto.getRandomValues(new Uint8Array(32))).map(x=>x.toString(16).padStart(2,'0')).join('');cloudStore('cosmos-device-key-v1',key);}
@@ -71,6 +71,7 @@ function cloudApply(snapshot){
 }
 function cloudSaveMeta(){try{cloudStore('cosmos-device-sync-v1',CLOUD.meta);}catch{CLOUD.message='Le stockage de cet appareil est plein. Exportez les progressions depuis l’espace enseignant.';}}
 function cloudFailure(error){
+  if(error.message==='PIN_UNAVAILABLE'){CLOUD.pinError=true;CLOUD.message='Ce nom et ce code sont déjà utilisés. Choisis quatre autres chiffres dans Mon code élève.';cloudUpdatePanels();return;}
   CLOUD.message=error.message==='SAVE_INVALID'?'La sauvegarde dépasse les limites prévues. Exportez les profils depuis l’espace enseignant.':'Hors ligne ou réseau indisponible : la progression reste enregistrée sur cet appareil.';
   cloudUpdatePanels();
   if(navigator.onLine&&CLOUD.meta.dirty&&(CLOUD.retries||0)<4){CLOUD.retries=(CLOUD.retries||0)+1;clearTimeout(CLOUD.timer);CLOUD.timer=setTimeout(()=>cloudFlush().catch(cloudFailure),2000*2**(CLOUD.retries-1));}
@@ -82,19 +83,22 @@ function cloudQueueSave(){
   cloudUpdatePanels();
 }
 async function cloudFlush(){
-  if(CLOUD.busy||!CLOUD.meta.dirty)return;
+  if(CLOUD.busy||!CLOUD.meta.dirty||CLOUD.pinError)return;
   CLOUD.busy=true;const counter=CLOUD.counter,snapshot=cloudNativeSnapshot();cloudUpdatePanels();
+  const pins=Object.fromEntries(snapshot.slots.filter(s=>CLOUD.meta.pins?.[s.id]).map(s=>[s.id,CLOUD.meta.pins[s.id]]));
   try{
-    if((snapshot.slots.length||CLOUD.meta.revision)&&fingerprint(snapshot)!==fingerprint(CLOUD.meta.base)){
-      const {saved}=await cloudRequest('push',{snapshot,revision:CLOUD.meta.revision||0});
+    if((snapshot.slots.length||CLOUD.meta.revision)&&(Object.keys(pins).length||fingerprint(snapshot)!==fingerprint(CLOUD.meta.base))){
+      const {saved}=await cloudRequest('push',{snapshot,revision:CLOUD.meta.revision||0,...(Object.keys(pins).length?{pins}:{})});
       const confirmed=saved.snapshot||snapshot;
       cloudApplyNative(mergeCloud(snapshot,cloudNativeSnapshot(),confirmed));
+      for(const [id,pin] of Object.entries(pins))if(CLOUD.meta.pins?.[id]===pin)delete CLOUD.meta.pins[id];
       Object.assign(CLOUD.meta,{id:saved.id,revision:saved.revision,base:confirmed,lastSync:saved.updated_at});
     }
     await cloudSyncStudents(true);
     CLOUD.meta.dirty=counter!==CLOUD.counter;
     CLOUD.message='';CLOUD.retries=0;cloudSaveMeta();
   }catch(error){
+    if(error.message==='PIN_UNAVAILABLE'){cloudFailure(error);throw error;}
     if(error.status!==409)throw error;
     const remote=error.device;
     if(!remote){CLOUD.meta.revision=0;CLOUD.meta.dirty=true;}
@@ -128,14 +132,17 @@ async function cloudSync(){
 async function cloudSyncStudents(write){
   for(const profile of [...SAVE.slots.filter(p=>p._student?.remote)]){
     const id=profile._student.id,base=studentBases()[id]||{id:profile.id,_student:clone(profile._student)},sent=clone(profile);
-    if(write&&fingerprint(sent)===fingerprint(base))continue;
+    const pin=CLOUD.meta.pins?.[profile.id];
+    if(write&&!pin&&fingerprint(sent)===fingerprint(base))continue;
     try{
-      const {student}=await cloudRequest(write?'student_write':'student_read',{personalCode:profile._student.code,...(write?{profile:sent,revision:base._student.revision}:{})});
+      const {student}=await cloudRequest(write?'student_write':'student_read',{personalCode:profile._student.code,...(write?{profile:sent,revision:base._student.revision,...(pin?{pin}:{})}:{})});
       const local=SAVE.slots.find(p=>p._student?.id===id);if(!local)continue;
       const merged=mergeCloud(write?sent:base,local,student);
       cloudApplyStudent(merged,id);studentBases()[id]=student;CLOUD.meta.lastSync=new Date().toISOString();
+      if(write&&pin&&CLOUD.meta.pins?.[profile.id]===pin)delete CLOUD.meta.pins[profile.id];
       if(fingerprint(merged)!==fingerprint(student))CLOUD.meta.dirty=true;
     }catch(error){
+      if(error.message==='PIN_UNAVAILABLE')throw error;
       if(error.status===404){cloudApplyStudent(null,id);delete studentBases()[id];continue;}
       if(error.status!==409||!error.student)throw error;
       const local=SAVE.slots.find(p=>p._student?.id===id);if(!local)continue;
@@ -144,41 +151,64 @@ async function cloudSyncStudents(write){
     }
   }
 }
+function studentPinInput(id,onChange){return h('input',{id,type:'text',inputmode:'numeric',pattern:'[0-9]{4}',maxlength:4,autocomplete:'off',spellcheck:false,placeholder:'0000',style:'font-size:24px;letter-spacing:6px;max-width:100%;box-sizing:border-box',oninput:e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,4);onChange?.();}});}
+async function studentSaveNow(){
+  const deadline=Date.now()+15000;clearTimeout(CLOUD.timer);
+  while(CLOUD.busy&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,100));
+  if(CLOUD.busy)throw new Error('SYNC_BUSY');
+  // Une révision concurrente entraîne une fusion, puis une nouvelle tentative.
+  for(let i=0;i<4&&CLOUD.meta.dirty;i++){await cloudFlush();if(CLOUD.pinError)throw new Error('PIN_UNAVAILABLE');}
+}
+function chooseStudentPin(slot,onDone){
+  const modal=MODAL();modal.hidden=false;
+  const input=studentPinInput('choose-student-pin',()=>status.textContent=''),status=h('p',{role:'status'});
+  const form=h('form',{class:'cloud-form',onsubmit:async e=>{
+    e.preventDefault();if(!/^\d{4}$/.test(input.value)){status.textContent='Choisis un code de 4 chiffres.';return;}
+    const button=$('button',form);button.disabled=true;setStudentPin(slot,input.value);
+    try{
+      if(navigator.onLine)await studentSaveNow();
+      closeModal();if(onDone)onDone();else showStudentCode();
+    }catch(error){
+      if(error.message==='PIN_UNAVAILABLE')status.textContent='Ce nom et ce code sont déjà utilisés. Choisis quatre autres chiffres.';
+      else {cloudFailure(error);closeModal();if(onDone)onDone();else showStudentCode();}
+    }finally{button.disabled=false;}
+  }},h('label',{for:'choose-student-pin'},'Mon code à 4 chiffres'),input,h('button',{class:'btn',type:'submit'},'Enregistrer mon code'),status);
+  modal.replaceChildren(h('div',{class:'win cloud-dialog',role:'dialog','aria-modal':'true','aria-label':'Choisir mon code élève'},h('h2',{},'Choisis ton code élève'),
+    h('p',{},`Pour retrouver ${slot.name} sur une autre tablette, choisis tes 4 chiffres. Tes progrès sont conservés.`),form,
+    h('button',{class:'btn ghost',type:'button',onclick:()=>{closeModal();if(onDone)go('slots',renderSlots);}},'Fermer')));input.focus();
+}
 function studentLogin(){
   const modal=MODAL();modal.hidden=false;
-  const input=h('input',{id:'cosmos-student-code',type:'text',autocomplete:'off',autocapitalize:'characters',spellcheck:false,maxlength:20,placeholder:'XXXX-XXXX-XXXX',style:'text-transform:uppercase;width:100%;box-sizing:border-box'});
+  const name=h('input',{id:'cosmos-student-name',type:'text',autocomplete:'off',maxlength:64,spellcheck:false});
+  const input=studentPinInput('cosmos-student-code',()=>status.textContent='');
   const status=h('p',{role:'status'});
   const form=h('form',{class:'cloud-form',onsubmit:async e=>{
     e.preventDefault();const button=$('button',form);button.disabled=true;status.textContent='Recherche de ton explorateur…';
     try{
-      if(!/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{12}$/.test(personalCode(input.value)))throw Object.assign(new Error('CODE'),{status:404});
-      const {student}=await cloudRequest('student_read',{personalCode:input.value});
+      if(!/^\d{4}$/.test(input.value)||!name.value.trim())throw Object.assign(new Error('CODE'),{status:404});
+      const {student}=await cloudRequest('student_login',{name:name.value,pin:input.value});
       const existing=SAVE.slots.find(p=>p._student?.id===student._student.id);
       if(!existing){cloudApplyStudent(student,student._student.id);if(student._student.remote)studentBases()[student._student.id]=clone(student);}
       cloudSaveMeta();closeModal();chooseSlot(existing||SAVE.slots.find(p=>p._student?.id===student._student.id));
-    }catch(error){status.textContent=error.status===404?'Code élève introuvable. Vérifie les 12 caractères.':'Connexion nécessaire pour retrouver ton profil. Réessaie quand le réseau est disponible.';}
+    }catch(error){status.textContent=error.status===404?'Nom ou code incorrect. Vérifie le nom et les 4 chiffres.':error.status===429?'Trop de tentatives. Réessaie dans 15 minutes.':'Connexion nécessaire pour retrouver ton profil. Réessaie quand le réseau est disponible.';}
     finally{button.disabled=false;}
-  }},h('label',{for:'cosmos-student-code'},'Code élève personnel'),input,h('button',{class:'btn',type:'submit'},'Retrouver mon explorateur'),status);
+  }},h('label',{for:'cosmos-student-name'},'Nom de mon explorateur'),name,h('label',{for:'cosmos-student-code'},'Code élève à 4 chiffres'),input,h('button',{class:'btn',type:'submit'},'Retrouver mon explorateur'),status);
   modal.replaceChildren(h('div',{class:'win cloud-dialog',role:'dialog','aria-modal':'true','aria-label':'Retrouver mon explorateur'},h('h2',{},'Ton explorateur te suit'),
-    h('p',{},'Saisis ton code pour retrouver ton profil et tes progrès sur cette tablette.'),form,h('button',{class:'btn ghost',type:'button',onclick:closeModal},'Fermer')));input.focus();
+    h('p',{},'Saisis le nom de ton explorateur et tes 4 chiffres pour retrouver tes progrès.'),form,h('button',{class:'btn ghost',type:'button',onclick:closeModal},'Fermer')));name.focus();
 }
 async function showStudentCode(){
   const slot=SLOT;if(!slot)return;
+  if(!studentPin(slot)){chooseStudentPin(slot);return;}
   const modal=MODAL();modal.hidden=false;
-  const status=h('p',{role:'status'},'Recherche de ton code…'),body=h('div',{class:'win cloud-dialog',role:'dialog','aria-modal':'true','aria-label':'Mon code élève'},
-    h('h2',{},'Mon code élève'),h('p',{},'Garde ce code : il permet de retrouver ton explorateur et tes progrès sur une autre tablette. Confie-le uniquement à ton enseignant ou à ta famille.'),status,
+  const status=h('p',{role:'status'}),body=h('div',{class:'win cloud-dialog',role:'dialog','aria-modal':'true','aria-label':'Mon code élève'},
+    h('h2',{},'Mon code élève'),h('p',{},`Pour retrouver ${slot.name} sur une autre tablette, utilise ce nom et tes quatre chiffres. Garde ton code en mémoire et confie-le uniquement à ton enseignant ou à ta famille.`),status,
     h('button',{class:'btn ghost',type:'button',onclick:closeModal},'Fermer'));
   modal.replaceChildren(body);
-  if(!slot._student?.code&&navigator.onLine)try{
-    const deadline=Date.now()+15000;
-    while(CLOUD.busy&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,100));
-    await cloudSync();
-  }catch{}
-  if(modal.hidden||!body.isConnected)return;
-  if(!slot._student?.code){status.textContent='Connecte cette tablette à Internet pour obtenir ton code. Ta progression reste conservée ici.';return;}
-  const formatted=displayStudentCode(slot._student.code);
+  const formatted=studentPin(slot);
   status.replaceChildren(h('strong',{style:'display:block;font-size:clamp(18px,6vw,28px);letter-spacing:2px;overflow-wrap:anywhere;user-select:all'},formatted));
-  body.insertBefore(h('button',{class:'btn blue',type:'button',onclick:async()=>{try{await navigator.clipboard.writeText(formatted);toast('Code élève copié.');}catch{toast('Recopie les 12 caractères de ton code.');}}},'Copier mon code'),body.lastChild);
+  if(CLOUD.meta.pins?.[slot.id])body.insertBefore(h('p',{},CLOUD.pinError?'Ce code est déjà utilisé avec ce nom. Choisis quatre autres chiffres.':'Ton code sera enregistré en ligne dès que le réseau sera disponible.'),body.lastChild);
+  body.insertBefore(h('button',{class:'btn blue',type:'button',onclick:async()=>{try{await navigator.clipboard.writeText(formatted);toast('Code élève copié.');}catch{toast('Recopie les 4 chiffres de ton code.');}}},'Copier mon code'),body.lastChild);
+  body.insertBefore(h('button',{class:'btn ghost',type:'button',onclick:()=>chooseStudentPin(slot)},'Changer mon code'),body.lastChild);
 }
 function cloudImportedStudent(slot){
   delete slot._remote;

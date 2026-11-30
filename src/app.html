@@ -1523,7 +1523,7 @@ function renderSlots(el) {
     h('button', {class: 'btn blue', type: 'button', onclick: studentLogin}, 'J’ai déjà un code élève'),
     h('div', {class: 'row-actions', style: 'justify-content:flex-start'}, h('button', {class: 'btn small ghost', type: 'button', onclick: () => openSettings()}, '⚙ Réglages'))),cloudPanel());
 }
-function chooseSlot(slot) { MAP_SEL = null; SLOT = slot; SAVE.current = slot.id; persist(); applyPrefs(); afterLogin(); }
+function chooseSlot(slot) { MAP_SEL = null; SLOT = slot; SAVE.current = slot.id; persist(); applyPrefs(); if(slot._student?.code&&!studentPin(slot)){chooseStudentPin(slot,afterLogin);return;} afterLogin(); }
 function afterLogin() {
   if (!SLOT.meta.prologue) { openStory(() => { SLOT.meta.prologue = true; persist(); afterLogin(); }); return; }
   const met = SLOT.meta.met || [];
@@ -1536,6 +1536,8 @@ function afterLogin() {
 let CREATE_KEY = null;
 function renderCreate(el) {
   const draft = {name: '', look: {suit: 'menthe', skin: 0, bip: 'classique'}};
+  let createdSlot=null,creating=false;
+  const pin=studentPinInput('create-student-pin',()=>status.textContent=''),status=h('p',{role:'status'});
   const preview = h('div', {class: 'creator-preview', style: '--px:6'});
   const nameLine = h('div', {class: 'name-line', 'aria-live': 'polite'});
   const refresh = () => {
@@ -1549,14 +1551,27 @@ function renderCreate(el) {
   const type = ch => { if (draft.name.length < 12) { draft.name += ch; sfx('write'); refresh(); } };
   for (const ch of 'AZERTYUIOPQSDFGHJKLMWXCVBNÉÈÇ-') keys.append(h('button', {class: 'key', type: 'button', onclick: () => type(ch)}, ch));
   keys.append(h('button', {class: 'key wide', type: 'button', onclick: () => { draft.name = draft.name.slice(0, -1); sfx('back'); refresh(); }}, '⌫ Effacer'));
-  const create = () => {
-    const name = draft.name.trim() || `Explorateur ${SAVE.slots.length + 1}`;
-    const slot = newSlot(name[0] + name.slice(1).toLocaleLowerCase('fr'), draft.look);
-    SAVE.slots.push(slot); sfx('level'); chooseSlot(slot);
+  const create = async () => {
+    if(creating)return;
+    if(!draft.name.trim()){status.textContent='Écris le nom de ton explorateur.';return;}
+    if(!/^\d{4}$/.test(pin.value)){status.textContent='Choisis un code de 4 chiffres.';pin.focus();return;}
+    creating=true;status.textContent=navigator.onLine?'Enregistrement de ton explorateur…':'';
+    const name=draft.name.trim(),normalized=name[0]+name.slice(1).toLocaleLowerCase('fr');
+    const slot=createdSlot||newSlot(normalized,draft.look);
+    if(!createdSlot){SAVE.slots.push(slot);createdSlot=slot;}
+    slot.name=normalized;slot.look={...draft.look};setStudentPin(slot,pin.value);persist();
+    try{
+      if(navigator.onLine){await studentSaveNow();if(CLOUD.pinError)throw new Error('PIN_UNAVAILABLE');}
+      sfx('level');chooseSlot(slot);
+    }catch(error){
+      if(error.message==='PIN_UNAVAILABLE'){status.textContent='Ce nom et ce code sont déjà utilisés. Choisis quatre autres chiffres.';pin.focus();}
+      else {cloudFailure(error);sfx('level');chooseSlot(slot);}
+    }finally{creating=false;}
   };
   if (CREATE_KEY) removeEventListener('keydown', CREATE_KEY);
   const onKey = CREATE_KEY = e => {
     if (CURRENT !== 'create') { removeEventListener('keydown', onKey); CREATE_KEY = null; return; }
+    if (e.target.matches('input,textarea')) {if(e.key==='Enter'){e.preventDefault();create();}return;}
     if (e.key === 'Backspace') { draft.name = draft.name.slice(0, -1); refresh(); e.preventDefault(); }
     else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') create();
     else if (/^[\p{L}\- ]$/u.test(e.key) && !e.ctrlKey && !e.metaKey) type(e.key.toLocaleUpperCase('fr'));
@@ -1566,9 +1581,10 @@ function renderCreate(el) {
     h('div', {class: 'win-title'}, '✦ Nouvel explorateur'),
     h('div', {class: 'creator'}, preview,
       h('div', {}, h('p', {class: 'kicker'}, '1 · Ton visage'), skins,
-        h('p', {class: 'kicker', style: 'margin-top:16px'}, '2 · Ton prénom'), nameLine, keys)),
+        h('p', {class: 'kicker', style: 'margin-top:16px'}, '2 · Le nom de ton explorateur'), nameLine, keys,
+        h('div',{class:'cloud-form'},h('label',{class:'kicker',for:'create-student-pin'},'3 · Ton code à 4 chiffres'),pin,h('small',{},'Choisis tes chiffres et garde-les en mémoire. Ton nom et ton code te permettront de retrouver tes progrès sur une autre tablette.')),status)),
     h('div', {class: 'row-actions'},
-      h('button', {class: 'btn ghost', type: 'button', onclick: () => { sfx('back'); go('slots', renderSlots); }}, '← Retour'),
+      h('button', {class: 'btn ghost', type: 'button', onclick: () => { if(creating)return;if(createdSlot&&CLOUD.pinError){SAVE.slots=SAVE.slots.filter(s=>s!==createdSlot);delete CLOUD.meta.pins[createdSlot.id];CLOUD.pinError=false;persist();} sfx('back'); go('slots', renderSlots); }}, '← Retour'),
       h('button', {class: 'btn mint big', type: 'button', onclick: create}, '✦ Partir en mission'))));
   refresh();
 }
@@ -2823,7 +2839,7 @@ function renderTeacher(el) {
       persist(); toast(`Verrous du jour levés pour ${slot.name}.`);
     }}, '🔓 Lever les verrous du jour');
     const replayTuto = h('button', {class: 'btn small ghost', type: 'button', onclick: () => { if(slot._remote){dashboardCommand(slot,'tutorial');return;} slot.meta.tuto = 'map'; persist(); toast(`Le tutoriel sera rejoué pour ${slot.name}.`); }}, '↺ Rejouer le tutoriel');
-    return h('tr', {}, h('td', {}, h('strong', {}, slot.name), h('br'), slot._student?.code ? h('span', {class:'muted',style:'user-select:all'}, `Code élève : ${displayStudentCode(slot._student.code)}`) : null, h('br'), h('span', {class: 'muted'}, `Niv. ${rankInfo(slot.meta.earned).level} · ✦ ${slot.meta.earned - slot.meta.spent}`), h('br'), h('span', {class: 'muted'}, `Vu le ${slot.meta.last || '—'}`), h('br'), h('span', {class: 'diag', style: 'color:#ffc2cc'}, (() => { const c = topConfusions(slot); return c.length ? `Confusions : ${c.map(x => `${x.label} ×${x.n}`).join(' · ')}` : 'Confusions : aucune'; })()),
+    return h('tr', {}, h('td', {}, h('strong', {}, slot.name), h('br'), h('span', {class:'muted',style:'user-select:all'}, `Code élève : ${studentPin(slot) || 'à choisir'}`), h('br'), h('span', {class: 'muted'}, `Niv. ${rankInfo(slot.meta.earned).level} · ✦ ${slot.meta.earned - slot.meta.spent}`), h('br'), h('span', {class: 'muted'}, `Vu le ${slot.meta.last || '—'}`), h('br'), h('span', {class: 'diag', style: 'color:#ffc2cc'}, (() => { const c = topConfusions(slot); return c.length ? `Confusions : ${c.map(x => `${x.label} ×${x.n}`).join(' · ')}` : 'Confusions : aucune'; })()),
       h('br'), h('span', {class: 'diag'}, (() => { const it = Object.entries(slot.meta.items || {}).filter(([, v]) => v[1] > 0).sort((a, b) => b[1][1] - a[1][1]).slice(0, 4); return it.length ? `À revoir : ${it.map(([w, v]) => `${w} (${v[1]}✗/${v[0]}✓)`).join(', ')}` : ''; })()),
       h('br'), h('span', {class: 'cell-steps'}, `Grimoire : ${[['syllables', 2], ['words', 2], ['syllables', 3], ['words', 3]].map(([k, l]) => `${SPELLS[k][l - 1].name.slice(0, 3)} ${Math.min(LEARN_GOAL, slot.meta.grimoire?.[`${k}:${l}`] || 0)}/${LEARN_GOAL}`).join(' · ')}`)),
       ...lotCells, h('td', {}, teacherTrials(slot.records)), h('td', {}, h('div', {class: 'teacher-actions'}, unlock, replayTuto, del)));

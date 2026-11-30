@@ -33,9 +33,26 @@ const {pgcrypto}=require((process.env.COSMOS_PGLITE_PATH||'../tmp/personal-code-
   await db.query('select * from public.cosmos_device_write($1,$2,$3)',['a'.repeat(64),stale,row.revision]);
   assert.equal((await db.query('select * from public.cosmos_device_read($1)',['a'.repeat(64)])).rows[0].snapshot.slots.length,0,'un profil supprimé ne réapparaît pas');
   assert.equal((await db.query("select * from public.cosmos_student_read(encode(extensions.digest($1,'sha256'),'hex'))",[code])).rows.length,0);
+  const baseline=(await db.query("select snapshot from cosmos.student_devices where key_hash=$1",['b'.repeat(64)])).rows[0].snapshot;
+  await db.exec(fs.readFileSync('supabase/migrations/20261130190629_cosmos_chosen_pin.sql','utf8'));
+  assert.deepEqual((await db.query("select snapshot from cosmos.student_devices where key_hash=$1",['b'.repeat(64)])).rows[0].snapshot,baseline);
+  row=(await db.query('select * from public.cosmos_device_read($1)',['b'.repeat(64)])).rows[0];
+  const one=row.snapshot.slots[0],two=row.snapshot.slots[1];
+  await db.query("select public.cosmos_student_pin(encode(extensions.digest($1,'sha256'),'hex'),$2)",[one._student.code,'0042']);
+  const logged=(await db.query('select * from public.cosmos_student_login($1,$2)',[' AVANT ','0042'])).rows;
+  assert.equal(logged.length,1);assert.equal(logged[0].profile._student.pin,'0042');
+  assert.equal((await db.query('select * from public.cosmos_student_login($1,$2)',['Avant','0043'])).rows.length,0);
+  await assert.rejects(db.query("select public.cosmos_student_pin(encode(extensions.digest($1,'sha256'),'hex'),'0042')",[two._student.code]),e=>e.code==='PT409');
+  await assert.rejects(db.query('select public.cosmos_device_write_pins($1,$2,0,$3)',['c'.repeat(64),snapshot,{existing:'0042'}]),e=>e.code==='PT409');
+  assert.equal((await db.query('select * from public.cosmos_device_read($1)',['c'.repeat(64)])).rows.length,0,'un conflit de code ne crée pas de doublon');
+  await db.query("select * from public.cosmos_student_write_pin(encode(extensions.digest($1,'sha256'),'hex'),$2,$3,$4)",[two._student.code,{...two,name:'Autre'},two._student.revision,'0042']);
+  assert.equal((await db.query('select * from public.cosmos_student_login($1,$2)',['Autre','0042'])).rows.length,1,'deux noms différents peuvent choisir les mêmes chiffres');
+  assert.equal((await db.query("select public.cosmos_student_login_limit('fake-limit',1) as ok")).rows[0].ok,true);
+  assert.equal((await db.query("select public.cosmos_student_login_limit('fake-limit',1) as ok")).rows[0].ok,false);
   await db.exec('set role anon');
   await assert.rejects(db.query('select * from cosmos.student_access'),e=>e.code==='42501');
   await assert.rejects(db.query('select * from public.cosmos_student_read($1)',['0'.repeat(64)]),e=>e.code==='42501');
-  console.log('OK : migration sans perte, nouveau multi-profil, code stable, CAS, suppression définitive, accès privé.');
+  await assert.rejects(db.query("select * from public.cosmos_student_login('Avant','0042')"),e=>e.code==='42501');
+  console.log('OK : migration sans perte, code choisi 0042, nom + code, doublons atomiques, conflits CAS, limite de tentatives, suppression définitive, accès privé.');
  }finally{await db.close();}
 })().catch(e=>{console.error(e.message,e.code);process.exitCode=1;});

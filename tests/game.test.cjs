@@ -137,6 +137,7 @@ test('création de profils et reprise de la progression de la version 1', async 
   await page.getByRole('button', { name: 'Appuie pour commencer' }).click();
   await page.getByRole('button', { name: 'Nouvel explorateur' }).click();
   await page.keyboard.type('Lina');
+  await page.getByLabel('3 · Ton code à 4 chiffres',{exact:true}).fill('0042');
   await page.getByRole('button', { name: 'Partir en mission' }).click();
   await page.locator('[data-screen="story"]').waitFor({ state: 'visible' });
   for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Suivant' }).click();

@@ -46,7 +46,7 @@ La voix de BIP utilise une voix française installée ; les sons des exercices,
 eux, sont tous enregistrés dans le jeu et n'en dépendent pas.
 
 PROFILS ET SUIVI EN LIGNE
-L'élève crée simplement son explorateur avec un prénom ou un pseudo et un avatar.
+L'élève choisit son nom, son avatar et son code personnel de 4 chiffres.
 Aucun e-mail, mot de passe ou compte Supabase n'est demandé.
 Les progrès remontent automatiquement dans le suivi enseignant.
 Hors ligne, ils restent sur l'appareil puis sont envoyés au retour du réseau.
@@ -57,12 +57,17 @@ protégé par le code privé du fichier acces-enseignant-local.txt, conservé su
 l'ordinateur de préparation. Ne pas distribuer ce code aux élèves.
 Le dashboard permet le suivi des 20 lots, les exports, la levée des verrous et
 la relance du tutoriel. Verrouiller le dashboard retire l'accès global de l'onglet.
-Chaque profil reçoit un code personnel de 12 caractères après sa première
-sauvegarde en ligne. Le consulter dans Réglages > Mon code élève ; il est aussi
+Le code est choisi par l'élève au démarrage, en même temps que le nom de son
+explorateur. Les zéros au début sont conservés, par exemple 0042.
+Le consulter ou le changer dans Réglages > Mon code élève ; il est aussi
 visible sous le prénom dans le dashboard global de l'enseignant.
-Sur une autre tablette : J’ai déjà un code élève > saisir le code > reprendre.
+Sur une autre tablette : J’ai déjà un code élève > nom et 4 chiffres > reprendre.
 Internet est nécessaire pour retrouver le profil sur cette nouvelle tablette.
-Les profils déjà créés conservent leurs progrès et reçoivent aussi un code.
+Les profils déjà créés conservent leurs progrès et choisissent leurs 4 chiffres
+à leur prochaine sélection, ou dans Mon code élève. Si un nom et un code sont
+déjà utilisés ensemble, choisir d'autres chiffres. Deux noms différents peuvent
+utiliser les mêmes chiffres. Hors ligne, le choix est gardé sur l'appareil puis
+enregistré à la prochaine connexion.
 Garder ce code privé : il permet de consulter et de modifier la progression.
 L'export/import JSON reste disponible pour les sauvegardes manuelles ; ces
 fichiers peuvent contenir les codes et doivent rester privés.
